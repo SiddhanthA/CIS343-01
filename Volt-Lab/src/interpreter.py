@@ -1,6 +1,6 @@
 from environment import Environment, VoltRuntimeError
 from expr import Assign, Binary, Grouping, Literal, Unary, Variable
-from stmt import Block, Expression, Let, Print
+from stmt import Block, Expression, If, Let, Print, While
 from tokens import TokenType
 
 class Interpreter:
@@ -22,6 +22,14 @@ class Interpreter:
             if statement.initializer is not None:
                 value = self.evaluate(statement.initializer)
             self.environment.define(statement.name, value)
+        elif isinstance(statement, If):
+            if self.is_truthy(self.evaluate(statement.condition)):
+                self.execute(statement.then_branch)
+            elif statement.else_branch is not None:
+                self.execute(statement.else_branch)
+        elif isinstance(statement, While):
+            while self.is_truthy(self.evaluate(statement.condition)):
+                self.execute(statement.body)
         elif isinstance(statement, Block):
             outer = self.environment
             self.environment = Environment(outer)
@@ -58,6 +66,14 @@ class Interpreter:
 
         if isinstance(expression, Binary):
             left = self.evaluate(expression.left)
+            if expression.operator.type == TokenType.OR:
+                if self.is_truthy(left):
+                    return left
+                return self.evaluate(expression.right)
+            if expression.operator.type == TokenType.AND:
+                if not self.is_truthy(left):
+                    return left
+                return self.evaluate(expression.right)
             right = self.evaluate(expression.right)
             operator = expression.operator
             token_type = operator.type

@@ -56,6 +56,7 @@ printStmt      → "say" expression ";" ;
 
 - Lab 5 adds variables and blocks. A variable defaults to `nil`, reading or assigning an undeclared name causes an error, and redeclaring a name in the same scope replaces its value. Blocks use the closest declaration and need no semicolon after `}`. Assignment has the lowest precedence and groups from right to left.
 
+- Lab 6 adds `if`, `else`, `while`, `for`, `and`, and `or`. The parser turns each `for` loop into a `while` loop, and `and` and `or` skip the right side when the left side already determines the result.
 
 ## Implementation
 All implementation files are in `src/`:
@@ -235,6 +236,10 @@ For the error tests, the messages are shown without line numbers.
 | `missing_semicolon.volt`   | Leave a semicolon off a declaration            | `Expected ';' after variable declaration.` |
 | `missing_initializer.volt` | Leave out the value after `=` in a declaration | `Expected an expression.`                  |
 | `missing_value.volt`       | Leave out the value after `=` in an assignment | `Expected an expression.`                  |
+
+### Lab 6 test results
+
+All eight tests passed: five programs printed the expected output, and three reported the expected syntax errors.
 
 ## AI assistance
 Some of the tests were prepared with AI assistance using the following comment inclusions:
