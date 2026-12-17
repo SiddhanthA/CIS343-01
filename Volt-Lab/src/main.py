@@ -1,10 +1,12 @@
 import sys
+from ast_printer import AstPrinter
 from interpreter import Interpreter, VoltRuntimeError
 from parser import Parser
 from scanner import Scanner
 
 class Volt:
-    def __init__(self, scan_only=False):
+    def __init__(self, scan_only=False, show_ast=False):
+        self.show_ast = show_ast
         self.had_error = False
         self.had_runtime_error = False
         self.scan_only = scan_only
@@ -44,6 +46,11 @@ class Volt:
             return
 
         try:
+            if self.show_ast:
+                printer = AstPrinter()
+                for statement in statements:
+                    print(printer.print(statement))
+                return
             self.interpreter.interpret(statements)
         except VoltRuntimeError as error:
             print(error, file=sys.stderr)
@@ -69,6 +76,8 @@ class Volt:
 
     def run_prompt(self):
         mode = "scanner" if self.scan_only else "interpreter"
+        if self.show_ast:
+            mode = "AST printer"
         print(f"Volt {mode}. Press Ctrl+C to exit.")
         while True:
             try:
@@ -81,16 +90,16 @@ class Volt:
 
 def main():
     arguments = sys.argv[1:]
-    scan_only = False
-    if arguments and arguments[0] == "--scan":
-        scan_only = True
+    mode = None
+    if arguments and arguments[0] in ("--scan", "--ast"):
+        mode = arguments[0]
         arguments = arguments[1:]
 
     if len(arguments) > 1:
-        print("Usage: python src/main.py [--scan] [source-file]", file=sys.stderr)
+        print("Usage: python src/main.py [--scan | --ast] [source-file]", file=sys.stderr)
         return 64
 
-    language = Volt(scan_only)
+    language = Volt(scan_only=(mode == "--scan"), show_ast=(mode == "--ast"))
     if arguments:
         return language.run_file(arguments[0])
     return language.run_prompt()

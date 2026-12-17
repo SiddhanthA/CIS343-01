@@ -1,5 +1,5 @@
-from expr import Assign, Binary, Grouping, Literal, Unary, Variable
-from stmt import Block, Expression, If, Let, Print, While
+from expr import Assign, Binary, Call, Grouping, Literal, Unary, Variable
+from stmt import Block, Expression, Function, If, Let, Print, Return, While
 from tokens import TokenType
 
 class ParseError(Exception):
@@ -10,6 +10,7 @@ class Parser:
         self.tokens = tokens
         self.current = 0
         self.errors = []
+        self.function_depth = 0
 
     def parse(self):
         return self.statement_list(in_block=False)
@@ -30,6 +31,8 @@ class Parser:
         return statements
 
     def declaration(self):
+        if self.match(TokenType.FUN):
+            return self.function_declaration()
         if self.match(TokenType.LET):
             name = self.consume(TokenType.IDENTIFIER, "Expected a variable name after 'let'.")
             initializer = None
@@ -40,6 +43,8 @@ class Parser:
         return self.statement()
 
     def statement(self):
+        if self.match(TokenType.RETURN):
+            return self.return_statement()
         if self.match(TokenType.IF):
             return self.if_statement()
         if self.match(TokenType.WHILE):
@@ -55,6 +60,35 @@ class Parser:
         if self.match(TokenType.SAY):
             return self.print_statement()
         return self.expression_statement()
+
+    def function_declaration(self):
+        name = self.consume(TokenType.IDENTIFIER, "Expected a function name.")
+        self.consume(TokenType.LEFT_PAREN, "Expected '(' after function name.")
+        params = []
+        if not self.check(TokenType.RIGHT_PAREN):
+            while True:
+                params.append(self.consume(TokenType.IDENTIFIER, "Expected a parameter name."))
+                if not self.match(TokenType.COMMA):
+                    break
+        self.consume(TokenType.RIGHT_PAREN, "Expected ')' after parameters.")
+        self.consume(TokenType.LEFT_BRACE, "Expected '{' before function body.")
+        self.function_depth += 1
+        try:
+            body = self.statement_list(in_block=True)
+            self.consume(TokenType.RIGHT_BRACE, "Expected '}' after function body.")
+        finally:
+            self.function_depth -= 1
+        return Function(name, params, body)
+
+    def return_statement(self):
+        keyword = self.previous()
+        if self.function_depth == 0:
+            raise self.error(keyword, "Cannot return outside a function.")
+        value = None
+        if not self.check(TokenType.SEMICOLON):
+            value = self.expression()
+        self.consume(TokenType.SEMICOLON, "Expected ';' after return value.")
+        return Return(keyword, value)
 
     def if_statement(self):
         self.consume(TokenType.LEFT_PAREN, "Expected '(' after 'if'.")
@@ -112,6 +146,8 @@ class Parser:
     def synchronize(self):
         while not self.check(TokenType.EOF):
             if self.match(TokenType.SEMICOLON):
+                return
+            if self.peek().type in (TokenType.FUN, TokenType.RETURN):
                 return
             if self.peek().type in (TokenType.LET, TokenType.SAY, TokenType.IF,
                                     TokenType.WHILE, TokenType.FOR,
@@ -186,7 +222,20 @@ class Parser:
             operator = self.previous()
             right = self.unary()
             return Unary(operator, right)
-        return self.primary()
+        return self.call()
+
+    def call(self):
+        expression = self.primary()
+        while self.match(TokenType.LEFT_PAREN):
+            arguments = []
+            if not self.check(TokenType.RIGHT_PAREN):
+                while True:
+                    arguments.append(self.expression())
+                    if not self.match(TokenType.COMMA):
+                        break
+            paren = self.consume(TokenType.RIGHT_PAREN, "Expected ')' after arguments.")
+            expression = Call(expression, paren, arguments)
+        return expression
 
     def primary(self):
         if self.match(TokenType.IDENTIFIER):

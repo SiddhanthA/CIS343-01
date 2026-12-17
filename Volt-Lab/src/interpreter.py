@@ -1,11 +1,25 @@
 from environment import Environment, VoltRuntimeError
-from expr import Assign, Binary, Grouping, Literal, Unary, Variable
-from stmt import Block, Expression, If, Let, Print, While
+from expr import Assign, Binary, Call, Grouping, Literal, Unary, Variable
+from stmt import Block, Expression, Function, If, Let, Print, Return, While
 from tokens import TokenType
+
+class ReturnSignal(Exception):
+    def __init__(self, value):
+        self.value = value
+
+class VoltFunction:
+    def __init__(self, declaration, closure):
+        self.declaration = declaration
+        self.closure = closure
+
+    def __str__(self):
+        return f"<fun {self.declaration.name.lexeme}>"
 
 class Interpreter:
     def __init__(self):
         self.environment = Environment()
+        self.number_check = self.is_number
+        self.environment.values["isNumber"] = self.number_check
 
     def interpret(self, statements):
         for statement in statements:
@@ -31,14 +45,55 @@ class Interpreter:
             while self.is_truthy(self.evaluate(statement.condition)):
                 self.execute(statement.body)
         elif isinstance(statement, Block):
-            outer = self.environment
-            self.environment = Environment(outer)
-            try:
-                self.interpret(statement.statements)
-            finally:
-                self.environment = outer
+            self.execute_block(statement.statements, Environment(self.environment))
+        elif isinstance(statement, Function):
+            function = VoltFunction(statement, self.environment)
+            self.environment.define(statement.name, function)
+        elif isinstance(statement, Return):
+            value = None
+            if statement.value is not None:
+                value = self.evaluate(statement.value)
+            raise ReturnSignal(value)
+
+    def execute_block(self, statements, environment):
+        outer = self.environment
+        self.environment = environment
+        try:
+            self.interpret(statements)
+        finally:
+            self.environment = outer
+
+    def call_function(self, expression):
+        function = self.evaluate(expression.callee)
+        arguments = []
+        for argument in expression.arguments:
+            arguments.append(self.evaluate(argument))
+
+        if function is self.number_check:
+            if len(arguments) != 1:
+                raise VoltRuntimeError(expression.paren, "isNumber expects one argument.")
+            return self.is_number(arguments[0])
+
+        if not isinstance(function, VoltFunction):
+            raise VoltRuntimeError(expression.paren, "Can only call functions.")
+        params = function.declaration.params
+        if len(arguments) != len(params):
+            raise VoltRuntimeError(expression.paren,
+                                   f"Expected {len(params)} arguments but got {len(arguments)}.")
+
+        local = Environment(function.closure)
+        for param, value in zip(params, arguments):
+            local.define(param, value)
+        try:
+            self.execute_block(function.declaration.body, local)
+        except ReturnSignal as result:
+            return result.value
+        return None
 
     def evaluate(self, expression):
+        if isinstance(expression, Call):
+            return self.call_function(expression)
+
         if isinstance(expression, Literal):
             return expression.value
 
@@ -132,6 +187,8 @@ class Interpreter:
         return left == right
 
     def stringify(self, value):
+        if value is self.number_check:
+            return "<native isNumber>"
         if value is None:
             return "nil"
         if value is True:

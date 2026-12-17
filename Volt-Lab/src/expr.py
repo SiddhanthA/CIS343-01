@@ -28,3 +28,9 @@ class Assign(Expr):
     def __init__(self, name, value):
         self.name = name
         self.value = value
+
+class Call(Expr):
+    def __init__(self, callee, paren, arguments):
+        self.callee = callee
+        self.paren = paren
+        self.arguments = arguments
